@@ -43,7 +43,7 @@ def scan(
         help="SQLite database path.",
     ),
     model: str = typer.Option(
-        "qwen2.5:3b",
+        "llama3.1:latest",
         "--model",
         help="Ollama model name.",
     ),

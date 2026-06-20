@@ -11,7 +11,7 @@ def infer_metadata_with_ollama(
     text: str,
     *,
     base_url: str = "http://localhost:11434",
-    model: str = "qwen2.5:3b",
+    model: str = "llama3.1:latest",
     max_chars: int = 12_000,
     timeout: int = 120,
 ) -> PdfMetadata:
