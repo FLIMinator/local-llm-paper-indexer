@@ -1,0 +1,47 @@
+# Public bioRxiv PDF test set for local-llm-paper-indexer.
+#
+# These PDFs are not committed to the repository.
+# A downloader script should read this file and download PDFs into data/biorxiv/.
+#
+# PDF URL pattern:
+# https://www.biorxiv.org/content/{doi}{version}.full.pdf
+
+[[papers]]
+name = "content-aware-image-restoration"
+doi = "10.1101/236463"
+version = "v1"
+year = 2017
+expected_title_contains = "Content-Aware Image Restoration"
+pdf_url = "https://www.biorxiv.org/content/10.1101/236463v1.full.pdf"
+
+[[papers]]
+name = "zerocostdl4mic"
+doi = "10.1101/2020.03.20.000133"
+version = "v4"
+year = 2020
+expected_title_contains = "ZeroCostDL4Mic"
+pdf_url = "https://www.biorxiv.org/content/10.1101/2020.03.20.000133v4.full.pdf"
+
+[[papers]]
+name = "deep-learning-light-sheet-fluorescence-microscopy"
+doi = "10.1101/435040"
+version = "v1"
+year = 2018
+expected_title_contains = "Deep-learning light-sheet fluorescence microscopy"
+pdf_url = "https://www.biorxiv.org/content/10.1101/435040v1.full.pdf"
+
+[[papers]]
+name = "test-time-augmentation-cell-segmentation"
+doi = "10.1101/814962"
+version = "v1"
+year = 2019
+expected_title_contains = "Test-time augmentation"
+pdf_url = "https://www.biorxiv.org/content/10.1101/814962v1.full.pdf"
+
+[[papers]]
+name = "machine-learning-organoid-morphogenesis"
+doi = "10.1101/2022.05.10.491358"
+version = "v1"
+year = 2022
+expected_title_contains = "Machine learning directed organoid morphogenesis"
+pdf_url = "https://www.biorxiv.org/content/10.1101/2022.05.10.491358v1.full.pdf"
