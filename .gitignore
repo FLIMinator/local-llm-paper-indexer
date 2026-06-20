@@ -1,0 +1,59 @@
+# Python bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Packaging / build outputs
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Test / lint caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# IDE / editor files
+.vscode/
+.idea/
+.DS_Store
+
+# Local environment files
+.env
+.env.*
+*.local
+
+# Project-generated data
+data/
+downloads/
+papers/
+output/
+outputs/
+
+# Databases
+*.sqlite
+*.sqlite3
+*.db
+
+# Downloaded PDFs and generated renamed PDFs
+*.pdf
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
+*.bak
+*.swp
+
+# Jupyter
+.ipynb_checkpoints/
