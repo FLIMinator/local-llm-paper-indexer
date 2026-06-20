@@ -31,6 +31,10 @@ pdf-layout = [
 pymupdf = [
   "pymupdf>=1.24"
 ]
+benchmark = [
+  "psutil",
+  "matplotlib"
+]
 
 [project.scripts]
 paper-indexer = "local_llm_paper_indexer.cli:app"

@@ -15,6 +15,7 @@ from local_llm_paper_indexer.database import (
 from local_llm_paper_indexer.filenames import make_pdf_filename, unique_path
 from local_llm_paper_indexer.llm_client import infer_metadata_with_ollama
 from local_llm_paper_indexer.pdf_text import extract_pdf_text
+from local_llm_paper_indexer.profiling import RunProfiler
 
 app = typer.Typer(
     help="Index and safely rename PDFs using a local LLM.",
@@ -77,6 +78,16 @@ def scan(
         "--min-confidence",
         help="Minimum LLM confidence required for automatic copy/rename.",
     ),
+    profile: bool = typer.Option(
+        False,
+        "--profile",
+        help="Record stage-level timing data for benchmarking.",
+    ),
+    profile_out: Path = typer.Option(
+        Path("data/benchmarks/scan_profile.csv"),
+        "--profile-out",
+        help="Output CSV path for benchmark profile data.",
+    ),
 ) -> None:
     """
     Scan a folder of PDFs, infer metadata, suggest filenames, and optionally copy/rename them.
@@ -97,6 +108,21 @@ def scan(
     # If --apply is not provided, behave as a dry run.
     effective_dry_run = dry_run or not apply_changes
 
+    profiler = RunProfiler(
+        enabled=profile,
+        run_info={
+            "folder": str(folder),
+            "db": str(db),
+            "model": model,
+            "base_url": base_url,
+            "recursive": recursive,
+            "dry_run": effective_dry_run,
+            "apply": apply_changes,
+            "copy": copy_files,
+            "min_confidence": min_confidence,
+        },
+    )
+
     if effective_dry_run:
         console.print("[cyan]Running in dry-run mode. No files or database entries will be changed.[/cyan]")
     else:
@@ -116,17 +142,27 @@ def scan(
         console.rule(f"[bold]{pdf_path.name}[/bold]")
 
         try:
-            digest = sha256_file(pdf_path)
+            with profiler.stage(pdf_path.name, "hash_pdf"):
+                digest = sha256_file(pdf_path)
         except Exception as exc:
             console.print(f"[red]Could not hash file:[/red] {exc}")
             continue
 
-        if not effective_dry_run and is_known_pdf(db, digest):
-            console.print("[dim]Already in database; skipping.[/dim]")
-            continue
+        if not effective_dry_run:
+            try:
+                with profiler.stage(pdf_path.name, "database_lookup"):
+                    known_pdf = is_known_pdf(db, digest)
+            except Exception as exc:
+                console.print(f"[red]Could not query database:[/red] {exc}")
+                continue
+
+            if known_pdf:
+                console.print("[dim]Already in database; skipping.[/dim]")
+                continue
 
         try:
-            text = extract_pdf_text(pdf_path)
+            with profiler.stage(pdf_path.name, "extract_pdf_text"):
+                text = extract_pdf_text(pdf_path)
         except Exception as exc:
             console.print(f"[red]Could not extract PDF text:[/red] {exc}")
             continue
@@ -137,17 +173,23 @@ def scan(
             continue
 
         try:
-            metadata = infer_metadata_with_ollama(
-                text,
-                base_url=base_url,
-                model=model,
-            )
+            with profiler.stage(pdf_path.name, "llm_metadata"):
+                metadata = infer_metadata_with_ollama(
+                    text,
+                    base_url=base_url,
+                    model=model,
+                )
         except Exception as exc:
             console.print(f"[red]LLM metadata extraction failed:[/red] {exc}")
             continue
 
-        suggested_name = make_pdf_filename(metadata.year, metadata.filename_slug)
-        suggested_path = unique_path(pdf_path.with_name(suggested_name))
+        try:
+            with profiler.stage(pdf_path.name, "make_filename"):
+                suggested_name = make_pdf_filename(metadata.year, metadata.filename_slug)
+                suggested_path = unique_path(pdf_path.with_name(suggested_name))
+        except Exception as exc:
+            console.print(f"[red]Could not generate suggested filename:[/red] {exc}")
+            continue
 
         should_write_file = (
             metadata.confidence >= min_confidence
@@ -168,12 +210,13 @@ def scan(
 
         if should_write_file:
             try:
-                if copy_files:
-                    shutil.copy2(pdf_path, suggested_path)
-                    console.print(f"[green]Copied to:[/green] {suggested_path}")
-                else:
-                    pdf_path.rename(suggested_path)
-                    console.print(f"[green]Renamed to:[/green] {suggested_path}")
+                with profiler.stage(pdf_path.name, "write_file"):
+                    if copy_files:
+                        shutil.copy2(pdf_path, suggested_path)
+                        console.print(f"[green]Copied to:[/green] {suggested_path}")
+                    else:
+                        pdf_path.rename(suggested_path)
+                        console.print(f"[green]Renamed to:[/green] {suggested_path}")
 
                 new_path = suggested_path
 
@@ -186,15 +229,22 @@ def scan(
             )
 
         try:
-            insert_pdf_metadata(
-                db,
-                sha256=digest,
-                original_path=pdf_path,
-                new_path=new_path,
-                metadata=metadata,
-            )
+            with profiler.stage(pdf_path.name, "database_insert"):
+                insert_pdf_metadata(
+                    db,
+                    sha256=digest,
+                    original_path=pdf_path,
+                    new_path=new_path,
+                    metadata=metadata,
+                )
         except Exception as exc:
             console.print(f"[red]Could not update database:[/red] {exc}")
             continue
 
         console.print("[green]Database updated.[/green]")
+
+    if profile:
+        profiler.write_csv(profile_out)
+        profiler.write_json(profile_out.with_suffix(".json"))
+        console.print(f"[green]Benchmark CSV written:[/green] {profile_out}")
+        console.print(f"[green]Benchmark JSON written:[/green] {profile_out.with_suffix('.json')}")
