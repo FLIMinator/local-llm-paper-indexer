@@ -3,8 +3,26 @@ from __future__ import annotations
 import json
 
 import requests
+from pydantic import ValidationError
 
 from local_llm_paper_indexer.schema import PdfMetadata
+
+
+class OllamaError(RuntimeError):
+    """Raised when Ollama returns an error or malformed response."""
+
+
+def first_n_words(text: str, max_words: int | None) -> str:
+    """
+    Return the first N whitespace-separated words from text.
+
+    If max_words is None or <= 0, return the original text.
+    """
+    if max_words is None or max_words <= 0:
+        return text
+
+    words = text.split()
+    return " ".join(words[:max_words])
 
 
 def infer_metadata_with_ollama(
@@ -12,10 +30,17 @@ def infer_metadata_with_ollama(
     *,
     base_url: str = "http://localhost:11434",
     model: str = "llama3.1:latest",
-    max_chars: int = 12_000,
+    max_words: int = 1000,
     timeout: int = 120,
 ) -> PdfMetadata:
+    """
+    Infer structured PDF metadata using a local Ollama chat endpoint.
+
+    The extracted PDF text is trimmed to max_words before being sent to the LLM.
+    This keeps local inference faster and makes benchmark runs more reproducible.
+    """
     schema = PdfMetadata.model_json_schema()
+    trimmed_text = first_n_words(text, max_words)
 
     prompt = f"""
 Extract bibliographic metadata from the beginning of this PDF.
@@ -34,24 +59,54 @@ Rules:
 - Return JSON only.
 
 PDF text:
-{text[:max_chars]}
+{trimmed_text}
 """
 
-    response = requests.post(
-        f"{base_url.rstrip('/')}/api/chat",
-        json={
-            "model": model,
-            "messages": [{"role": "user", "content": prompt}],
-            "format": schema,
-            "stream": False,
-            "options": {"temperature": 0},
-        },
-        timeout=timeout,
-    )
-    response.raise_for_status()
+    url = f"{base_url.rstrip('/')}/api/chat"
 
-    payload = response.json()
-    content = payload["message"]["content"]
-    parsed = json.loads(content)
+    try:
+        response = requests.post(
+            url,
+            json={
+                "model": model,
+                "messages": [{"role": "user", "content": prompt}],
+                "format": schema,
+                "stream": False,
+                "options": {"temperature": 0},
+            },
+            timeout=timeout,
+        )
+    except requests.RequestException as exc:
+        raise OllamaError(
+            f"Could not connect to Ollama at {url}. Is Ollama running?"
+        ) from exc
 
-    return PdfMetadata.model_validate(parsed)
+    if response.status_code >= 400:
+        raise OllamaError(
+            f"Ollama returned HTTP {response.status_code} from {url}.\n"
+            f"Response body:\n{response.text}\n\n"
+            "Common fixes:\n"
+            f"- Check Ollama is running: curl {base_url.rstrip('/')}/api/tags\n"
+            f"- Check the model exists: ollama list\n"
+            f"- Pull the model: ollama pull {model}"
+        )
+
+    try:
+        payload = response.json()
+    except json.JSONDecodeError as exc:
+        raise OllamaError(f"Ollama returned non-JSON response:\n{response.text}") from exc
+
+    try:
+        content = payload["message"]["content"]
+    except KeyError as exc:
+        raise OllamaError(f"Ollama response did not contain message.content:\n{payload}") from exc
+
+    try:
+        parsed = json.loads(content)
+    except json.JSONDecodeError as exc:
+        raise OllamaError(f"LLM response was not valid JSON:\n{content}") from exc
+
+    try:
+        return PdfMetadata.model_validate(parsed)
+    except ValidationError as exc:
+        raise OllamaError(f"LLM response did not match PdfMetadata schema:\n{parsed}") from exc

@@ -57,3 +57,6 @@ outputs/
 
 # Jupyter
 .ipynb_checkpoints/
+
+# Editor backup files
+*.save

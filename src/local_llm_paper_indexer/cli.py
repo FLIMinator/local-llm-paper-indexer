@@ -78,6 +78,11 @@ def scan(
         "--min-confidence",
         help="Minimum LLM confidence required for automatic copy/rename.",
     ),
+    max_words: int = typer.Option(
+        1000,
+        "--max-words",
+        help="Maximum number of extracted PDF words sent to the LLM.",
+    ),
     profile: bool = typer.Option(
         False,
         "--profile",
@@ -105,6 +110,10 @@ def scan(
         console.print("[red]Use either --dry-run or --apply, not both.[/red]")
         raise typer.Exit(code=1)
 
+    if max_words < 1:
+        console.print("[red]--max-words must be at least 1.[/red]")
+        raise typer.Exit(code=1)
+
     # If --apply is not provided, behave as a dry run.
     effective_dry_run = dry_run or not apply_changes
 
@@ -120,6 +129,7 @@ def scan(
             "apply": apply_changes,
             "copy": copy_files,
             "min_confidence": min_confidence,
+            "max_words": max_words,
         },
     )
 
@@ -134,9 +144,18 @@ def scan(
 
     if not pdfs:
         console.print("[yellow]No PDFs found.[/yellow]")
+
+        if profile:
+            profiler.write_csv(profile_out)
+            profiler.write_json(profile_out.with_suffix(".json"))
+            console.print(f"[green]Benchmark CSV written:[/green] {profile_out}")
+            console.print(f"[green]Benchmark JSON written:[/green] {profile_out.with_suffix('.json')}")
+
         return
 
     console.print(f"[bold]Found {len(pdfs)} PDF(s).[/bold]")
+    console.print(f"[bold]Model:[/bold] {model}")
+    console.print(f"[bold]Max words sent to LLM:[/bold] {max_words}")
 
     for pdf_path in pdfs:
         console.rule(f"[bold]{pdf_path.name}[/bold]")
@@ -178,6 +197,7 @@ def scan(
                     text,
                     base_url=base_url,
                     model=model,
+                    max_words=max_words,
                 )
         except Exception as exc:
             console.print(f"[red]LLM metadata extraction failed:[/red] {exc}")
